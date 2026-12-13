@@ -60,6 +60,30 @@ class TestStorage(unittest.TestCase):
 
         self.assertEqual(count, 3)
 
+    def test_load_returns_newest_diffs_oldest_first(self):
+        store = Storage(self.db_path)
+        for i, diff in enumerate([b"aaaa", b"bbbb", None, b"cccc"]):
+            store.record("acme", "widgets", i, 4, float(i), 0.0, diff=diff)
+
+        diffs, scores = store.load(max_bytes=8)
+
+        self.assertEqual(diffs, [b"bbbb", b"cccc"])
+        self.assertEqual(scores, [0.0, 1.0, 3.0])
+
+    def test_adds_diff_column_to_old_database(self):
+        conn = sqlite3.connect(self.db_path)
+        conn.execute(
+            "CREATE TABLE pr_events (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT, owner TEXT, "
+            "repo TEXT, pr_number INTEGER, diff_bytes INTEGER, score REAL, z_score REAL)"
+        )
+        conn.commit()
+        conn.close()
+
+        store = Storage(self.db_path)
+        store.record("acme", "widgets", 1, 2, 0.5, 0.0, diff=b"+x")
+
+        self.assertEqual(store.load(max_bytes=10), ([b"+x"], [0.5]))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -6,5 +6,6 @@ CREATE TABLE pr_events (
     pr_number INTEGER NOT NULL,
     diff_bytes INTEGER NOT NULL,
     score REAL NOT NULL,
-    z_score REAL NOT NULL
+    z_score REAL NOT NULL,
+    diff BLOB
 );

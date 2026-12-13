@@ -1,10 +1,23 @@
+import hashlib
+import hmac
 import json
 import os
+import sys
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 from pr_drift.detector import PRDriftDetector
 from pr_drift.github import fetch_pr_diff
 from pr_drift.storage import Storage
+
+MAX_BODY_BYTES = 25 * 1024 * 1024  # GitHub caps webhook payloads at 25 MB
+
+
+def verify_signature(secret: str, body: bytes, header: str | None) -> bool:
+    """Check GitHub's X-Hub-Signature-256 header against the raw request body."""
+    if not secret or not header:
+        return False
+    expected = "sha256=" + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected.encode(), header.encode())
 
 
 def handle_webhook(payload: dict, detector: PRDriftDetector, store: Storage, token: str) -> dict | None:
@@ -27,6 +40,7 @@ def handle_webhook(payload: dict, detector: PRDriftDetector, store: Storage, tok
         diff_bytes=len(diff),
         score=metrics["score"],
         z_score=metrics["z_score"],
+        diff=diff,
     )
 
     return metrics
@@ -35,30 +49,56 @@ def handle_webhook(payload: dict, detector: PRDriftDetector, store: Storage, tok
 class Handler(BaseHTTPRequestHandler):
     detector: PRDriftDetector = None
     store: Storage = None
+    secret: str = ""
+    timeout = 10  # drop clients that stall mid-request
+
+    def _reply(self, status: int):
+        self.send_response(status)
+        self.end_headers()
 
     def do_POST(self):
-        length = int(self.headers["Content-Length"])
-        payload = json.loads(self.rfile.read(length))
+        try:
+            length = int(self.headers["Content-Length"])
+        except (TypeError, ValueError):
+            return self._reply(400)
+        if not 0 <= length <= MAX_BODY_BYTES:
+            return self._reply(413)
+
+        body = self.rfile.read(length)
+        signature = self.headers.get("X-Hub-Signature-256")
+        if self.secret and not verify_signature(self.secret, body, signature):
+            return self._reply(401)
+
+        try:
+            payload = json.loads(body)
+        except ValueError:
+            return self._reply(400)
+
         token = os.environ.get("GITHUB_TOKEN", "")
 
         try:
             metrics = handle_webhook(payload, self.detector, self.store, token)
         except Exception as exc:  # noqa: BLE001 - handler boundary must always respond, never crash the thread
             print("error handling webhook:", exc)
-            self.send_response(500)
-            self.end_headers()
-            return
+            return self._reply(500)
 
         if metrics is not None:
             print("PR", payload["pull_request"]["number"], metrics)
 
-        self.send_response(200)
-        self.end_headers()
+        self._reply(200)
 
 
 def main():
+    Handler.secret = os.environ.get("GITHUB_WEBHOOK_SECRET", "")
+    if not Handler.secret:
+        print(
+            "warning: GITHUB_WEBHOOK_SECRET is not set; accepting unsigned requests "
+            "from anyone who can reach port 8000.",
+            file=sys.stderr,
+        )
     Handler.detector = PRDriftDetector()
     Handler.store = Storage()
+    Handler.detector.restore(*Handler.store.load(Handler.detector.window_bytes))
     HTTPServer(("", 8000), Handler).serve_forever()
 
 

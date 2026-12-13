@@ -1,5 +1,6 @@
 import argparse
 import json
+import re
 import subprocess
 
 from pr_drift.detector import PRDriftDetector
@@ -10,9 +11,16 @@ def get_diff(repo_path, commit):
     """
     Diff between merge commit and its first parent.
     """
-    cmd = ["git", "show", "--format=", commit]
+    # "git show" prints nothing for a cleanly merged commit, so diff explicitly.
+    cmd = ["git", "diff", f"{commit}^1", commit]
     out = subprocess.check_output(cmd, cwd=repo_path)
     return out
+
+
+def is_branch_merge(repo_path, commit):
+    """True for merges of one branch into another, as opposed to pull requests."""
+    subject = subprocess.check_output(["git", "log", "-1", "--format=%s", commit], cwd=repo_path)
+    return re.match(rb"Merge (remote-tracking )?branch ", subject) is not None
 
 
 def parse_args():
@@ -41,6 +49,10 @@ def main():
         commit = item["merge_commit"]
 
         diff = get_diff(args.repo, commit)
+        if is_branch_merge(args.repo, commit):
+            detector.learn(diff)
+            continue
+
         metrics = detector.observe(diff)
 
         store.record(
@@ -50,6 +62,7 @@ def main():
             diff_bytes=len(diff),
             score=metrics["score"],
             z_score=metrics["z_score"],
+            diff=diff,
         )
 
         print(
