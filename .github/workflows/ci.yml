@@ -56,3 +56,20 @@ jobs:
           python -m venv .venv
           .venv/bin/pip install ".[dev]"
           .venv/bin/pytest
+
+  action:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Run the action on this pull request
+        id: drift
+        uses: ./
+
+      - name: Check the outputs
+        env:
+          SCORE: ${{ steps.drift.outputs.score }}
+        run: test -n "$SCORE"
