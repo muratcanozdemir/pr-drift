@@ -4,7 +4,7 @@ import argparse
 import json
 import sys
 
-from pr_drift import history, scoring, server
+from pr_drift import __version__, history, scoring, server
 from pr_drift.detector import PRDriftDetector
 from pr_drift.storage import Storage
 
@@ -70,6 +70,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="pr-drift", description="Measure how unusual a change is for a repository."
     )
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     commands = parser.add_subparsers(required=True, metavar="command")
 
     p = commands.add_parser("score", help="score the changes between two refs")
