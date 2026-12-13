@@ -6,6 +6,8 @@ import sys
 
 from pr_drift import __version__, history, scoring, server
 from pr_drift.detector import PRDriftDetector
+from pr_drift.filters import add_arguments as add_ignore_arguments
+from pr_drift.filters import filter_diff, patterns
 from pr_drift.storage import Storage
 
 
@@ -33,7 +35,9 @@ def replay(args):
     detector = PRDriftDetector()
     store = Storage(args.db) if args.db else None
 
+    ignore = patterns(args)
     for label, commit, diff in entries:
+        diff = filter_diff(diff, ignore)
         if commit.is_branch_merge:
             detector.learn(diff)
             continue
@@ -54,7 +58,9 @@ def replay(args):
 
 
 def score(args):
-    result = scoring.score_range(args.repo, args.base, args.head, args.history)
+    result = scoring.score_range(
+        args.repo, args.base, args.head, args.history, patterns(args)
+    )
     if args.json:
         print(json.dumps(result.as_dict()))
         return
@@ -81,6 +87,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--history", type=positive_int, default=500, help="past commits to learn from (default: 500)"
     )
     p.add_argument("--json", action="store_true", help="print the result as JSON")
+    add_ignore_arguments(p)
     p.set_defaults(run=score)
 
     p = commands.add_parser("replay", help="score the past commits of a repository")
@@ -89,6 +96,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--limit", type=positive_int, help="replay only the newest N commits")
     p.add_argument("--pr-list", help="JSON list of {pr, merge_commit} to replay instead")
     p.add_argument("--db", help="also store results in this SQLite database")
+    add_ignore_arguments(p)
     p.set_defaults(run=replay)
 
     p = commands.add_parser("serve", help="run the GitHub webhook server")

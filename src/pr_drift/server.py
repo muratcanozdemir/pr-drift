@@ -7,6 +7,8 @@ import sys
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 from pr_drift.detector import PRDriftDetector
+from pr_drift.filters import DEFAULT_IGNORE, filter_diff, patterns
+from pr_drift.filters import add_arguments as add_ignore_arguments
 from pr_drift.github import fetch_pr_diff
 from pr_drift.storage import Storage
 
@@ -21,7 +23,13 @@ def verify_signature(secret: str, body: bytes, header: str | None) -> bool:
     return hmac.compare_digest(expected.encode(), header.encode())
 
 
-def handle_webhook(payload: dict, detector: PRDriftDetector, store: Storage, token: str) -> dict | None:
+def handle_webhook(
+    payload: dict,
+    detector: PRDriftDetector,
+    store: Storage,
+    token: str,
+    ignore: tuple[str, ...] = DEFAULT_IGNORE,
+) -> dict | None:
     """Score an incoming PR webhook payload. Returns metrics, or None if ignored."""
     if payload.get("action") != "opened":
         return None
@@ -31,7 +39,7 @@ def handle_webhook(payload: dict, detector: PRDriftDetector, store: Storage, tok
     repo = payload["repository"]["name"]
     pr_number = pr["number"]
 
-    diff = fetch_pr_diff(owner, repo, pr_number, token=token)
+    diff = filter_diff(fetch_pr_diff(owner, repo, pr_number, token=token), ignore)
     metrics = detector.observe(diff)
 
     store.record(
@@ -51,6 +59,7 @@ class Handler(BaseHTTPRequestHandler):
     detector: PRDriftDetector = None
     store: Storage = None
     secret: str = ""
+    ignore: tuple[str, ...] = DEFAULT_IGNORE
     timeout = 10  # drop clients that stall mid-request
 
     def _reply(self, status: int):
@@ -78,7 +87,7 @@ class Handler(BaseHTTPRequestHandler):
         token = os.environ.get("GITHUB_TOKEN", "")
 
         try:
-            metrics = handle_webhook(payload, self.detector, self.store, token)
+            metrics = handle_webhook(payload, self.detector, self.store, token, self.ignore)
         except Exception as exc:  # noqa: BLE001 - handler boundary must always respond, never crash the thread
             print("error handling webhook:", exc)
             return self._reply(500)
@@ -93,6 +102,7 @@ def add_arguments(parser: argparse.ArgumentParser):
     parser.add_argument("--host", default="", help="address to bind (default: all interfaces)")
     parser.add_argument("--port", type=int, default=8000, help="port (default: 8000)")
     parser.add_argument("--db", default="pr_drift.db", help="SQLite database (default: pr_drift.db)")
+    add_ignore_arguments(parser)
 
 
 def run(args: argparse.Namespace):
@@ -103,6 +113,7 @@ def run(args: argparse.Namespace):
             f"from anyone who can reach port {args.port}.",
             file=sys.stderr,
         )
+    Handler.ignore = patterns(args)
     Handler.detector = PRDriftDetector()
     Handler.store = Storage(args.db)
     Handler.detector.restore(*Handler.store.load(Handler.detector.window_bytes))
