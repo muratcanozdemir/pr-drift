@@ -31,14 +31,18 @@ I(d) = compressed_size(d)
 For a new PR `d_new`, we compare:
 
 ```
-I(D ∪ {d_new}) - I(D)
+score = I(d_new | D) / I(d_new)
 ```
+
+where `I(d_new | D)` is the compressed size of `d_new` using the history as a zstd dictionary.
+Dividing by the size without history removes much of the effect of diff size and content type.
 
 This approximates:
 
 > How surprising is this change relative to the past?
 
-If the delta exceeds a threshold, the PR is flagged as **drift**.
+Lower means more familiar; about 1.0 means the history did not help.
+The detector reports the score and its z-score; choosing a threshold is up to the caller.
 
 ---
 
@@ -84,20 +88,15 @@ If your Python doesn't have this, the project is invalid.
 
 ```
 pr-drift/
-├── pr_drift/
-│   ├── __init__.py
+├── src/pr_drift/
 │   ├── detector.py
+│   ├── github.py
 │   ├── storage.py
 │   └── server.py
-│
 ├── scripts/
 │   └── replay.py
-│
 ├── tests/
-│   └── test_detector.py
-│
-├── pyproject.toml
-└── README.md
+└── pyproject.toml
 ```
 
 ---
@@ -108,8 +107,9 @@ pr-drift/
 
 Pure logic. No I/O.
 
-* Maintains rolling baseline of diffs
-* Computes compression deltas
+* Maintains a rolling baseline of diffs (5 MB by default), used as a zstd prefix
+  with long-distance matching so that all of it stays visible
+* Computes the score for each new diff
 * Emits z-scores
 
 This is the entire "model".
@@ -118,73 +118,62 @@ This is the entire "model".
 
 ### storage.py
 
-Append-only store of historical PR diffs.
+SQLite database (`pr_drift.db`) with one row per scored PR: repository, PR number,
+size, score, z-score and the raw diff. The server reloads its baseline from it on start.
 
-Default backend:
-
-* newline-delimited text
-* each entry = raw unified diff
-
-No schema. No metadata. No indexes.
-
-The only invariant:
-
-> Old diffs must never be rewritten.
+The database therefore contains your source code. Protect it accordingly.
 
 ---
 
 ### server.py
 
-Minimal HTTP service.
+Minimal HTTP service for a GitHub webhook. It scores pull requests when they are opened.
 
-Endpoints:
-
+```bash
+export GITHUB_WEBHOOK_SECRET=...   # optional: the secret set on the webhook
+export GITHUB_TOKEN=...            # used to fetch PR diffs
+python -m pr_drift.server          # listens on port 8000
 ```
-POST /ingest   -> store new PR diff
-POST /score    -> return drift score
-```
 
-Intended usage:
+Configure the webhook for "Pull requests" events with content type `application/json`.
+With the secret set, requests without a valid `X-Hub-Signature-256` are rejected. Without
+it, the server accepts any request, so anyone who can reach it can make it fetch PRs with
+your token and skew the baseline. Leave it unset only on a trusted network. The server
+speaks plain HTTP, so put it behind a TLS proxy if it is exposed.
 
-* GitHub Actions webhook
-* SonarQube hook
-* Internal CI pipeline
+All repositories that send to one server share one baseline.
 
 ---
 
 ### replay.py
 
-Offline evaluation tool.
-
-Replays a repo history in chronological order and prints:
-
-```
-commit_hash, drift_score
-```
-
-This lets you:
-
-* plot drift over time
-* identify regime changes
-* find refactors
-* detect team churn
+Offline evaluation tool. Replays merge or squash commits in chronological order and
+prints a score for each. Branch merges (`Merge branch ...`) are added to the baseline
+but not scored.
 
 ---
 
 ## Example
 
 ```bash
-python scripts/replay.py --repo ./my-repo
+pip install -e .
+python scripts/replay.py --repo ./my-repo --pr-list prs.json
+```
+
+`prs.json` lists commits, oldest first:
+
+```json
+[{"pr": 101, "merge_commit": "a3f9e2c"}]
 ```
 
 Output:
 
 ```
-2022-01-10, 0.12
-2022-01-11, 0.09
-2022-01-12, 3.87   <-- large refactor
-2022-01-13, 0.15
+PR  101 score=0.412 z=0.00
 ```
+
+The z-score stays 0.00 until more than 30 diffs have been scored. Ranking by score is
+likely more useful than a fixed z-score threshold.
 
 ---
 

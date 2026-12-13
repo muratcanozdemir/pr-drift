@@ -18,6 +18,38 @@ class TestPRDriftDetector(unittest.TestCase):
         self.assertEqual(metrics["score"], 0.0)
         self.assertEqual(metrics["z_score"], 0.0)
 
+    def test_unscored_diffs_stay_out_of_statistics(self):
+        diff = b"diff --git a/foo.py b/foo.py\n+print('hi')"
+
+        self.detector.observe(diff)  # no history yet
+        self.detector.observe(b"")
+        self.assertEqual(self.detector.scores, [])
+
+        self.detector.observe(diff)
+        self.assertEqual(len(self.detector.scores), 1)
+
+    def test_whole_window_stays_visible(self):
+        detector = PRDriftDetector(window_bytes=5_000_000, rebuild_every=1)
+        old = random.Random(1).randbytes(20_000)
+        detector.learn(old)
+        detector.learn(random.Random(2).randbytes(4_000_000))
+
+        self.assertLess(detector.score(old), 0.1)
+
+    def test_restore_matches_live_detector(self):
+        diffs = [b"diff --git a/f%d b/f%d\n+value = %d" % (i, i, i) for i in range(11)]  # the live one has just rebuilt after 11
+        for diff in diffs:
+            self.detector.observe(diff)
+
+        restored = PRDriftDetector(window_bytes=100_000, rebuild_every=5)
+        restored.restore(diffs, self.detector.scores)
+
+        self.assertEqual(restored.observe(diffs[3]), self.detector.observe(diffs[3]))
+
+    def test_tiny_first_diff(self):
+        self.detector.observe(b"+x")
+        self.assertEqual(self.detector.observe(b"+x")["score"], 0.0)
+
     def test_repeated_diff(self):
         diff = b"diff --git a/foo.py b/foo.py\n+print('hi')"
 

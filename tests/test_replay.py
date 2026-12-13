@@ -35,15 +35,27 @@ class TestReplayArgs(unittest.TestCase):
         self.assertEqual(args.db, "out.db")
 
     @patch("replay.subprocess.check_output")
-    def test_get_diff_invokes_git_show(self, mock_check_output):
+    def test_get_diff_compares_with_first_parent(self, mock_check_output):
         mock_check_output.return_value = b"diff content"
 
         result = replay.get_diff("/repo", "abc123")
 
         mock_check_output.assert_called_once_with(
-            ["git", "show", "--format=", "abc123"], cwd="/repo"
+            ["git", "diff", "abc123^1", "abc123"], cwd="/repo"
         )
         self.assertEqual(result, b"diff content")
+
+    @patch("replay.subprocess.check_output")
+    def test_is_branch_merge(self, mock_check_output):
+        cases = {
+            b"Merge branch 'stable'\n": True,
+            b"Merge remote-tracking branch 'origin/main'\n": True,
+            b"Merge pull request #1 from a/b\n": False,
+            b"add a feature\n": False,
+        }
+        for subject, expected in cases.items():
+            mock_check_output.return_value = subject
+            self.assertEqual(replay.is_branch_merge("/repo", "abc"), expected, subject)
 
 
 if __name__ == "__main__":
