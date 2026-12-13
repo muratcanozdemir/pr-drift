@@ -5,6 +5,7 @@ from statistics import mean, stdev
 
 from pr_drift import history
 from pr_drift.detector import PRDriftDetector
+from pr_drift.filters import DEFAULT_IGNORE, filter_diff
 
 # The first scores are taken against a very small baseline and run high.
 WARMUP = 30
@@ -36,10 +37,16 @@ def rank(score: float, reference: list[float]) -> tuple[float | None, float | No
     return percentile, z_score
 
 
-def score_diff(diff: bytes, past: list[tuple[history.Commit, bytes]]) -> Result:
-    """Score a diff against past commits, oldest first."""
+def score_diff(
+    diff: bytes,
+    past: list[tuple[history.Commit, bytes]],
+    ignore: tuple[str, ...] = DEFAULT_IGNORE,
+) -> Result:
+    """Score a diff against past commits, oldest first, leaving ignored files out of both."""
+    diff = filter_diff(diff, ignore)
     detector = PRDriftDetector()
     for commit, old in past:
+        old = filter_diff(old, ignore)
         if commit.is_branch_merge:
             detector.learn(old)
         else:
@@ -52,7 +59,13 @@ def score_diff(diff: bytes, past: list[tuple[history.Commit, bytes]]) -> Result:
     return Result(score, percentile, z_score, len(reference), len(diff))
 
 
-def score_range(repo: str, base: str, head: str, limit: int = 500) -> Result:
+def score_range(
+    repo: str,
+    base: str,
+    head: str,
+    limit: int = 500,
+    ignore: tuple[str, ...] = DEFAULT_IGNORE,
+) -> Result:
     history.require_full_history(repo)
     diff = history.range_diff(repo, base, head)
-    return score_diff(diff, list(history.history(repo, base, limit)))
+    return score_diff(diff, list(history.history(repo, base, limit)), ignore)

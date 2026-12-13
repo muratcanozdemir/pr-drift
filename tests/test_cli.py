@@ -43,6 +43,15 @@ class TestCli(unittest.TestCase):
         self.assertIsNotNone(alien["z_score"])
         self.assertGreaterEqual(alien["reference_size"], scoring.MIN_FOR_Z)
 
+    def test_ignored_files_are_left_out(self):
+        self.assertEqual(self.score({"uv.lock": module(1)})["score"], 0.0)
+
+        _, out, _ = run(
+            "score", "--repo", str(self.repo), "--base", "main", "--json", "--no-default-ignore"
+        )
+
+        self.assertGreater(json.loads(out)["score"], 0.0)
+
     def test_no_changes_is_not_ranked(self):
         code, out, _ = run("score", "--repo", str(self.repo), "--base", "main")
 

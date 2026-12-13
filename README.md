@@ -30,6 +30,12 @@ pr-drift replay --limit 100         # scores for the last 100 changes
 past scores it was compared with. Add `--json` for machine-readable output. The baseline is
 rebuilt from the last 500 first-parent commits of `--base` on each run (`--history`).
 
+Lockfiles and generated files (`package-lock.json`, `uv.lock`, `go.sum`, `*.min.js`,
+`vendor/`, ...; see [`filters.py`](https://github.com/muratcanozdemir/pr-drift/blob/main/src/pr_drift/filters.py))
+are left out of both the baseline and the scored change. Add patterns with `--ignore 'docs/'`,
+or keep everything with `--no-default-ignore`. A change that touches only ignored files
+scores 0.000.
+
 ---
 
 ## Idea
@@ -111,6 +117,7 @@ pr-drift/
 ├── src/pr_drift/
 │   ├── cli.py
 │   ├── detector.py
+│   ├── filters.py
 │   ├── github.py
 │   ├── history.py
 │   ├── scoring.py
