@@ -16,7 +16,7 @@ jobs:
         with:
           fetch-depth: 0 # the baseline is the git history
 
-      - uses: muratcanozdemir/pr-drift@main
+      - uses: muratcanozdemir/pr-drift@v0
         with:
           comment: true
 ```

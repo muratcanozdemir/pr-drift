@@ -19,7 +19,7 @@ Only:
 Needs Python 3.14 and git.
 
 ```bash
-uv tool install git+https://github.com/muratcanozdemir/pr-drift   # or pip install
+uv tool install pr-drift            # or: pip install pr-drift
 
 cd /path/to/repo
 pr-drift score --base main          # how unusual is the current branch?
@@ -56,7 +56,7 @@ jobs:
         with:
           fetch-depth: 0 # the baseline is the git history
 
-      - uses: muratcanozdemir/pr-drift@main
+      - uses: muratcanozdemir/pr-drift@v0
         with:
           comment: true
 ```
