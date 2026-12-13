@@ -1,3 +1,4 @@
+import argparse
 import hashlib
 import hmac
 import json
@@ -88,18 +89,30 @@ class Handler(BaseHTTPRequestHandler):
         self._reply(200)
 
 
-def main():
+def add_arguments(parser: argparse.ArgumentParser):
+    parser.add_argument("--host", default="", help="address to bind (default: all interfaces)")
+    parser.add_argument("--port", type=int, default=8000, help="port (default: 8000)")
+    parser.add_argument("--db", default="pr_drift.db", help="SQLite database (default: pr_drift.db)")
+
+
+def run(args: argparse.Namespace):
     Handler.secret = os.environ.get("GITHUB_WEBHOOK_SECRET", "")
     if not Handler.secret:
         print(
             "warning: GITHUB_WEBHOOK_SECRET is not set; accepting unsigned requests "
-            "from anyone who can reach port 8000.",
+            f"from anyone who can reach port {args.port}.",
             file=sys.stderr,
         )
     Handler.detector = PRDriftDetector()
-    Handler.store = Storage()
+    Handler.store = Storage(args.db)
     Handler.detector.restore(*Handler.store.load(Handler.detector.window_bytes))
-    HTTPServer(("", 8000), Handler).serve_forever()
+    HTTPServer((args.host, args.port), Handler).serve_forever()
+
+
+def main(argv: list[str] | None = None):
+    parser = argparse.ArgumentParser(description="PR drift webhook server.")
+    add_arguments(parser)
+    run(parser.parse_args(argv))
 
 
 if __name__ == "__main__":

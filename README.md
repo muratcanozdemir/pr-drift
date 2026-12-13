@@ -19,22 +19,16 @@ Only:
 Needs Python 3.14 and git.
 
 ```bash
-git clone https://github.com/muratcanozdemir/pr-drift
-cd pr-drift
-pip install -e .
+pip install git+https://github.com/muratcanozdemir/pr-drift
 
-# one entry per first-parent commit of the target repository, oldest first
-git -C /path/to/repo log --first-parent --reverse --format=%H \
-  | tail -n +2 \
-  | awk 'BEGIN {printf "["}
-         {printf "%s{\"pr\": %d, \"merge_commit\": \"%s\"}", (NR > 1 ? "," : ""), NR, $1}
-         END {print "]"}' > prs.json
-
-python scripts/replay.py --repo /path/to/repo --pr-list prs.json
+cd /path/to/repo
+pr-drift score --base main          # how unusual is the current branch?
+pr-drift replay --limit 100         # scores for the last 100 changes
 ```
 
-The `pr` values generated this way are sequence numbers, not GitHub PR numbers.
-`tail` drops the root commit, which has no parent to diff against.
+`score` prints the score, its percentile and z-score among past changes, and the number of
+past scores it was compared with. Add `--json` for machine-readable output. The baseline is
+rebuilt from the last 500 first-parent commits of `--base` on each run (`--history`).
 
 ---
 
@@ -115,12 +109,15 @@ If your Python doesn't have this, the project is invalid.
 ```
 pr-drift/
 ├── src/pr_drift/
+│   ├── cli.py
 │   ├── detector.py
 │   ├── github.py
-│   ├── storage.py
-│   └── server.py
+│   ├── history.py
+│   ├── scoring.py
+│   ├── server.py
+│   └── storage.py
 ├── scripts/
-│   └── replay.py
+│   └── inspect.sql
 ├── tests/
 └── pyproject.toml
 ```
@@ -169,8 +166,8 @@ Minimal HTTP service for a GitHub webhook. It scores pull requests when they are
 
 ```bash
 export GITHUB_WEBHOOK_SECRET=...   # optional: the secret set on the webhook
-export GITHUB_TOKEN=...            # required: used to fetch PR diffs
-python -m pr_drift.server          # listens on port 8000
+export GITHUB_TOKEN=...            # used to fetch PR diffs
+pr-drift serve                     # options: --host, --port (8000), --db
 ```
 
 Configure the webhook for "Pull requests" events with content type `application/json`.
@@ -183,43 +180,36 @@ All repositories that send to one server share one baseline.
 
 Limits:
 
-* `GITHUB_TOKEN` needs read access to the pull requests. Without it, every fetch fails,
-  including for public repositories.
+* `GITHUB_TOKEN` needs read access to the pull requests. Without it, only public
+  repositories work, within GitHub's low rate limit for anonymous requests.
 * Only the `opened` action is scored. Pushes to an open PR and reopened PRs are ignored.
 * Results go to the server's log and database only. Nothing is posted back to the PR.
-* Requests are handled one at a time, on a fixed port, and `pr_drift.db` is created in the
-  working directory.
+* Requests are handled one at a time.
 * GitHub refuses to render very large diffs. Those requests fail with HTTP 500.
 
 ---
 
-### replay.py
+### replay
 
-Offline evaluation tool. Replays merge or squash commits in chronological order and
-prints a score for each. Branch merges (`Merge branch ...`) are added to the baseline
-but not scored. It lives in the repository and is not part of the installed package.
+`pr-drift replay` is the offline evaluation tool. It replays the first-parent history in
+chronological order and prints a score for each commit. Branch merges (`Merge branch ...`)
+are added to the baseline but not scored.
 
-Options: `--repo` (required), `--pr-list` (default `pr_list.json`) and `--db`
-(default `replay.db`). Results are appended to the database, so delete it before
-replaying the same history again.
+```
+$ pr-drift replay --limit 3
+46df57df84 score=0.000 z=0.00  fix: make drift scoring and replay work on real history (#6)
+e2a775116f score=0.727 z=0.00  docs: refresh README to match the code
+366b32e7eb score=0.874 z=0.00  ci: run CI on pull requests against any branch
+```
 
----
-
-## Example
-
-`prs.json` lists commits, oldest first:
+To replay chosen commits instead, pass `--pr-list prs.json`, oldest first:
 
 ```json
 [{"pr": 101, "merge_commit": "a3f9e2c"}]
 ```
 
-Output, from replaying this repository:
-
-```
-PR    1 score=0.000 z=0.00
-PR    2 score=0.631 z=0.00
-PR    3 score=0.657 z=0.00
-```
+Results are stored only with `--db out.db`, and are appended, so delete the file before
+replaying the same history again.
 
 The z-score stays 0.00 until more than 30 diffs have been scored. Ranking by score is
 likely more useful than a fixed z-score threshold.

@@ -25,6 +25,9 @@ classifiers = [
 
 dependencies = []
 
+[project.scripts]
+pr-drift = "pr_drift.cli:main"
+
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.6"]
 
