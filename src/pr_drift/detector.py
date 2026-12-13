@@ -4,6 +4,8 @@ from statistics import mean, stdev
 
 
 class PRDriftDetector:
+    """Score diffs against a rolling window of earlier ones."""
+
     def __init__(
         self,
         window_bytes=5_000_000,
@@ -76,6 +78,10 @@ class PRDriftDetector:
         self.refresh()
 
     def observe(self, diff: bytes) -> dict:
+        """Score a diff, then add it to the baseline.
+
+        Returns `score`, `z_score` and `history_mb`.
+        """
         if self._dict is None:
             self.refresh()
 

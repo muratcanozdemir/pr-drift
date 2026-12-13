@@ -27,6 +27,18 @@ jobs:
       - name: Test
         run: uv run pytest -v
 
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.15"
+
+      - name: Build the documentation
+        run: uv run --locked --group docs mkdocs build --strict -f mkdocs.site.yml
+
   package:
     runs-on: ubuntu-latest
     steps:

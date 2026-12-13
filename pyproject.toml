@@ -31,6 +31,7 @@ dependencies = []
 
 [project.urls]
 Homepage = "https://github.com/muratcanozdemir/pr-drift"
+Documentation = "https://muratcanozdemir.github.io/pr-drift/"
 Repository = "https://github.com/muratcanozdemir/pr-drift"
 Issues = "https://github.com/muratcanozdemir/pr-drift/issues"
 
@@ -39,6 +40,7 @@ pr-drift = "pr_drift.cli:main"
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.6"]
+docs = ["mkdocs>=1.6,<2", "mkdocs-material>=9.5", "mkdocstrings[python]>=0.27"]
 
 [tool.hatch.version]
 path = "src/pr_drift/__init__.py"

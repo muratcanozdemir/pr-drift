@@ -1,0 +1,33 @@
+INHERIT: mkdocs.yml
+site_description: Unsupervised pull request drift detector using zstd compression
+site_url: https://muratcanozdemir.github.io/pr-drift/
+repo_url: https://github.com/muratcanozdemir/pr-drift
+theme:
+  name: material
+  features:
+    - content.code.copy
+    - navigation.sections
+nav:
+  - Home: index.md
+  - Installation: installation.md
+  - Command line: usage.md
+  - GitHub Action: github-action.md
+  - Webhook server: webhook.md
+  - How it works: how-it-works.md
+  - Evaluation: evaluation.md
+  - API reference: reference.md
+  - Contributing: contributing.md
+exclude_docs: |
+  # nothing is excluded from the full site
+markdown_extensions:
+  - tables
+  - pymdownx.superfences
+plugins:
+  - search
+  - mkdocstrings:
+      handlers:
+        python:
+          paths: [src]
+          options:
+            show_root_heading: true
+            show_source: false

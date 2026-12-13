@@ -1,5 +1,15 @@
+# Backstage TechDocs configuration. The full site is built from mkdocs.site.yml.
 site_name: pr-drift
 nav:
   - Home: index.md
+  - Installation: installation.md
+  - Command line: usage.md
+  - GitHub Action: github-action.md
+  - Webhook server: webhook.md
+  - How it works: how-it-works.md
+  - Evaluation: evaluation.md
+  - Contributing: contributing.md
+exclude_docs: |
+  reference.md
 plugins:
   - techdocs-core
