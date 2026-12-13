@@ -30,3 +30,11 @@ then builds and attests the distributions. Publishing to PyPI waits for approval
 CI on the release pull request waits for a maintainer to approve the run, because the
 workflow's own token opened it. The release build runs the tests again before anything is
 published.
+
+### GitHub Marketplace
+
+The Action is listed from a release, by hand: GitHub offers no API for it. After a release,
+edit it on GitHub, tick **Publish this Action to the GitHub Marketplace**, pick the
+categories and save. The first time, this asks you to accept the Marketplace Developer
+Agreement, and publishing needs two-factor authentication. Suggested categories: *Code
+review* and *Code quality*.
