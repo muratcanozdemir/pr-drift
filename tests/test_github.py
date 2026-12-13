@@ -28,6 +28,12 @@ class TestFetchPrDiff(unittest.TestCase):
         _, kwargs = mock_urlopen.call_args
         self.assertEqual(kwargs.get("timeout"), 10)
 
+    @patch("pr_drift.github.urllib.request.urlopen")
+    def test_sends_no_authorization_header_without_a_token(self, mock_urlopen):
+        fetch_pr_diff("acme", "widgets", 7, token="")
+
+        self.assertIsNone(mock_urlopen.call_args.args[0].get_header("Authorization"))
+
 
 if __name__ == "__main__":
     unittest.main()
