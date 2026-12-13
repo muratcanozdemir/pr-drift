@@ -168,6 +168,7 @@ pr-drift/
 │   ├── server.py
 │   └── storage.py
 ├── scripts/
+│   ├── evaluate.py
 │   └── inspect.sql
 ├── tests/
 └── pyproject.toml
@@ -322,7 +323,10 @@ The free parameters are:
 * zstd compression level
 * z-score threshold, if you apply one
 
-These are falsifiable and measurable. No benchmark against labelled PRs exists yet.
+These are falsifiable and measurable. In a proxy test on five repositories the score told
+their own changes from another project's (AUC 0.90–0.99), which is the easy case. Whether it
+finds risky changes is untested. See the
+[evaluation](https://github.com/muratcanozdemir/pr-drift/blob/main/docs/evaluation.md).
 
 ---
 
