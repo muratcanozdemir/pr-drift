@@ -51,17 +51,17 @@ outputs:
 runs:
   using: composite
   steps:
-    - id: python
-      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+    - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       with:
-        python-version: "3.14"
-        update-environment: false # leave the job's own Python alone
+        version: "0.13.15"
+        enable-cache: false
+        # Not the workspace: a pull request must not be able to configure uv.
+        working-directory: ${{ github.action_path }}
 
     # Python runs with -I so that files in the checked-out pull request cannot be imported.
     - id: score
       shell: bash
       env:
-        PYTHON: ${{ steps.python.outputs.python-path }}
         INPUT_BASE: ${{ inputs.base }}
         INPUT_HEAD: ${{ inputs.head }}
         INPUT_HISTORY: ${{ inputs.history }}
@@ -73,7 +73,12 @@ runs:
         INPUT_GITHUB_TOKEN: ${{ inputs.github-token }}
       run: |
         venv="$RUNNER_TEMP/pr-drift-venv"
-        "$PYTHON" -I -m venv "$venv"
-        if [ -d "$venv/Scripts" ]; then python="$venv/Scripts/python"; else python="$venv/bin/python"; fi
-        "$python" -I -m pip install --quiet --disable-pip-version-check "$GITHUB_ACTION_PATH"
+        if [ "$RUNNER_OS" = Windows ]; then python="$venv/Scripts/python"; else python="$venv/bin/python"; fi
+        # Run uv outside the workspace, so that it reads no configuration from the pull request.
+        # This leaves the job's own Python alone; uv downloads 3.14 if the runner lacks it.
+        (
+          cd "$RUNNER_TEMP"
+          uv venv --quiet --no-config --python 3.14 "$venv"
+          uv pip install --quiet --no-config --python "$python" "$GITHUB_ACTION_PATH"
+        )
         "$python" -I -m pr_drift.action
