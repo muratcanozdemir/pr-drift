@@ -1,0 +1,79 @@
+name: PR Drift
+description: Measure how unusual a pull request is compared with the repository's history.
+author: muratcanozdemir
+branding:
+  icon: activity
+  color: purple
+
+inputs:
+  base:
+    description: Commit or branch the change goes into. Its history is the baseline.
+    default: ${{ github.event.pull_request.base.sha }}
+  head:
+    description: Commit or branch to score.
+    default: ${{ github.event.pull_request.head.sha }}
+  history:
+    description: How many past commits to learn from.
+    default: "500"
+  ignore:
+    description: Extra file patterns to leave out, one per line.
+    default: ""
+  default-ignore:
+    description: Leave out lockfiles and generated files.
+    default: "true"
+  comment:
+    description: Post or update a pull request comment. Needs pull-requests write permission.
+    default: "false"
+  fail-above-percentile:
+    description: Fail the step if the percentile is above this number (0-100). Empty never fails.
+    default: ""
+  repository-path:
+    description: Where the repository is checked out.
+    default: "."
+  github-token:
+    description: Token used to post the comment.
+    default: ${{ github.token }}
+
+outputs:
+  score:
+    description: Compressed size with history divided by size without it. 0.000 means not scored.
+    value: ${{ steps.score.outputs.score }}
+  percentile:
+    description: Share of past changes with a lower score. Empty if the history is too short.
+    value: ${{ steps.score.outputs.percentile }}
+  z-score:
+    description: Empty if the history is too short.
+    value: ${{ steps.score.outputs.z-score }}
+  reference-size:
+    description: Number of past scores compared against.
+    value: ${{ steps.score.outputs.reference-size }}
+
+runs:
+  using: composite
+  steps:
+    - id: python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: "3.14"
+        update-environment: false # leave the job's own Python alone
+
+    # Python runs with -I so that files in the checked-out pull request cannot be imported.
+    - id: score
+      shell: bash
+      env:
+        PYTHON: ${{ steps.python.outputs.python-path }}
+        INPUT_BASE: ${{ inputs.base }}
+        INPUT_HEAD: ${{ inputs.head }}
+        INPUT_HISTORY: ${{ inputs.history }}
+        INPUT_IGNORE: ${{ inputs.ignore }}
+        INPUT_DEFAULT_IGNORE: ${{ inputs.default-ignore }}
+        INPUT_COMMENT: ${{ inputs.comment }}
+        INPUT_FAIL_ABOVE_PERCENTILE: ${{ inputs.fail-above-percentile }}
+        INPUT_REPOSITORY_PATH: ${{ inputs.repository-path }}
+        INPUT_GITHUB_TOKEN: ${{ inputs.github-token }}
+      run: |
+        venv="$RUNNER_TEMP/pr-drift-venv"
+        "$PYTHON" -I -m venv "$venv"
+        if [ -d "$venv/Scripts" ]; then python="$venv/Scripts/python"; else python="$venv/bin/python"; fi
+        "$python" -I -m pip install --quiet --disable-pip-version-check "$GITHUB_ACTION_PATH"
+        "$python" -I -m pr_drift.action
