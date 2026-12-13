@@ -21,7 +21,8 @@ class PRDriftDetector:
         self._since_rebuild = 0
         self._dict = None
 
-    def _rebuild(self):
+    def refresh(self):
+        """Bring the baseline up to date with everything learned so far."""
         corpus = b"".join(self.history)
         if len(corpus) < 8:  # zstd rejects shorter dictionaries
             return
@@ -65,18 +66,18 @@ class PRDriftDetector:
         self._update_history(diff)
         self._since_rebuild += 1
         if self._since_rebuild >= self.rebuild_every:
-            self._rebuild()
+            self.refresh()
 
     def restore(self, diffs: list[bytes], scores: list[float]):
         """Reload a saved baseline. Both lists are oldest first."""
         for diff in diffs:
             self._update_history(diff)
         self.scores.extend(s for s in scores if s > 0)
-        self._rebuild()
+        self.refresh()
 
     def observe(self, diff: bytes) -> dict:
         if self._dict is None:
-            self._rebuild()
+            self.refresh()
 
         scored = self._dict is not None and len(diff) > 0
         s = self.score(diff)
