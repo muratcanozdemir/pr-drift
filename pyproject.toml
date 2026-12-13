@@ -1,10 +1,10 @@
 [build-system]
-requires = ["setuptools>=77"] # first release with SPDX license expressions
-build-backend = "setuptools.build_meta"
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
 
 [project]
 name = "pr-drift"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Unsupervised pull request drift detector using zstd compression"
 readme = "README.md"
 requires-python = ">=3.14"
@@ -37,11 +37,17 @@ Issues = "https://github.com/muratcanozdemir/pr-drift/issues"
 [project.scripts]
 pr-drift = "pr_drift.cli:main"
 
-[project.optional-dependencies]
+[dependency-groups]
 dev = ["pytest>=8", "ruff>=0.6"]
 
-[tool.setuptools.packages.find]
-where = ["src"]
+[tool.hatch.version]
+path = "src/pr_drift/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/pr_drift"]
+
+[tool.hatch.build.targets.sdist]
+include = ["/src", "/tests", "/uv.lock"]
 
 [tool.ruff]
 line-length = 100

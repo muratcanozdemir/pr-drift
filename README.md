@@ -19,7 +19,7 @@ Only:
 Needs Python 3.14 and git.
 
 ```bash
-pip install git+https://github.com/muratcanozdemir/pr-drift
+uv tool install git+https://github.com/muratcanozdemir/pr-drift   # or pip install
 
 cd /path/to/repo
 pr-drift score --base main          # how unusual is the current branch?
@@ -354,10 +354,13 @@ You have destroyed the point of the project.
 
 ## Development
 
+The project uses [uv](https://docs.astral.sh/uv/) with the hatchling build backend.
+
 ```bash
-pip install -e ".[dev]"
-ruff check .
-pytest
+uv sync
+uv run ruff check .
+uv run pytest
+uv build
 ```
 
 ---
