@@ -27,5 +27,6 @@ then builds and attests the distributions. Publishing to PyPI waits for approval
 `pypi` environment. After publishing, the distributions are attached to the release and the
 `v0` tag used by the Action moves to it.
 
-CI does not run on the release pull request, because it is opened with the workflow's own
-token. The release build runs the tests again before anything is published.
+CI on the release pull request waits for a maintainer to approve the run, because the
+workflow's own token opened it. The release build runs the tests again before anything is
+published.
